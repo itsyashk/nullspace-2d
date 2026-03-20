@@ -1,0 +1,38 @@
+# python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# virtual env
+venv/
+.env/
+
+# logs
+*.log
+
+# vscode
+.vscode/
+
+# mac
+.DS_Store
+
+# build
+build/
+dist/
+
+# data / models
+*.pt
+*.pth
+*.onnx
+*.ckpt
+
+# ros
+log/
+install/
+build/
+
+# misc
+*.swp
+
+CLAUDE.md

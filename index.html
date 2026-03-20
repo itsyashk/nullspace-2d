@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Redundant Arm 2D — Null Space Playground</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #1a1a2e;
+    color: #e0e0e0;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+    user-select: none;
+  }
+  #canvas-wrap {
+    flex: 7;
+    position: relative;
+    min-width: 0;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  #sidebar {
+    flex: 3;
+    max-width: 320px;
+    min-width: 240px;
+    background: #16213e;
+    padding: 24px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    overflow-y: auto;
+    border-left: 1px solid #0f3460;
+  }
+  #sidebar h1 {
+    font-size: 18px;
+    font-weight: 700;
+    color: #e94560;
+    letter-spacing: 0.5px;
+  }
+  #sidebar h1 span { color: #888; font-weight: 400; font-size: 13px; }
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .control-group label {
+    font-size: 13px;
+    color: #aaa;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .control-group label .val {
+    color: #e94560;
+    font-weight: 600;
+    font-size: 14px;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 6px;
+    border-radius: 3px;
+    background: #0f3460;
+    outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #e94560;
+    cursor: pointer;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #e94560;
+    cursor: pointer;
+    border: none;
+  }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 0;
+  }
+  .toggle-row span { font-size: 13px; color: #ccc; }
+  .toggle {
+    position: relative;
+    width: 40px;
+    height: 22px;
+    cursor: pointer;
+  }
+  .toggle input { display: none; }
+  .toggle .slider {
+    position: absolute;
+    inset: 0;
+    background: #0f3460;
+    border-radius: 11px;
+    transition: background 0.2s;
+  }
+  .toggle .slider::before {
+    content: '';
+    position: absolute;
+    left: 3px;
+    top: 3px;
+    width: 16px;
+    height: 16px;
+    background: #555;
+    border-radius: 50%;
+    transition: transform 0.2s, background 0.2s;
+  }
+  .toggle input:checked + .slider { background: #e94560; }
+  .toggle input:checked + .slider::before {
+    transform: translateX(18px);
+    background: #fff;
+  }
+  #reset-btn {
+    padding: 10px;
+    background: #e94560;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  #reset-btn:hover { background: #c73a52; }
+  .link-slider-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+  .link-slider-row .link-label {
+    font-size: 11px;
+    color: #888;
+    min-width: 22px;
+    text-align: right;
+  }
+  .link-slider-row input[type="range"] {
+    flex: 1;
+    height: 4px;
+  }
+  .link-slider-row .link-val {
+    font-size: 11px;
+    color: #e94560;
+    min-width: 28px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  #link-sliders {
+    max-height: 220px;
+    overflow-y: auto;
+  }
+  .info {
+    font-size: 11px;
+    color: #666;
+    line-height: 1.5;
+    margin-top: auto;
+  }
+</style>
+</head>
+<body>
+
+<div id="canvas-wrap">
+  <canvas id="canvas"></canvas>
+</div>
+
+<div id="sidebar">
+  <h1>Null Space <span>playground</span></h1>
+
+  <div class="control-group">
+    <label>Number of Joints <span class="val" id="nj-val">7</span></label>
+    <input type="range" id="nj-slider" min="3" max="12" value="7" step="1">
+  </div>
+
+  <div class="control-group">
+    <label>Null Space <span class="val" id="ns-val">0.00</span></label>
+    <input type="range" id="ns-slider" min="-100" max="100" value="0" step="1">
+  </div>
+
+  <div class="toggle-row">
+    <span>Show Jacobian</span>
+    <label class="toggle"><input type="checkbox" id="tog-jac"><div class="slider"></div></label>
+  </div>
+  <div class="toggle-row">
+    <span>Show Manipulability</span>
+    <label class="toggle"><input type="checkbox" id="tog-manip"><div class="slider"></div></label>
+  </div>
+  <div class="toggle-row">
+    <span>Trail</span>
+    <label class="toggle"><input type="checkbox" id="tog-trail"><div class="slider"></div></label>
+  </div>
+
+  <div class="control-group">
+    <label style="margin-bottom:2px">Link Lengths</label>
+    <div id="link-sliders"></div>
+  </div>
+
+  <button id="reset-btn">Reset Arm</button>
+
+  <div class="info">
+    Drag on the canvas to move the end effector.<br>
+    Use the null space slider to reconfigure the arm while the tip stays locked.<br><br>
+    Built with vanilla JS + Canvas. All math from scratch.
+  </div>
+</div>
+
+<script>
+// ─── Canvas Setup ────────────────────────────────────────────────
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const wrap = document.getElementById('canvas-wrap');
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = wrap.clientWidth * dpr;
+  canvas.height = wrap.clientHeight * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ─── State ───────────────────────────────────────────────────────
+let N = 7;                         // number of joints
+let angles = [];                   // joint angles (radians)
+let linkLen = [];                  // link lengths (px)
+let baseX, baseY;                  // base position in canvas coords
+
+let dragging = false;
+let targetX = 0, targetY = 0;
+
+let trail = [];                    // [{x, y, age}]
+const TRAIL_MAX = 500;
+
+// UI elements
+const njSlider  = document.getElementById('nj-slider');
+const nsSlider  = document.getElementById('ns-slider');
+const njVal     = document.getElementById('nj-val');
+const nsVal     = document.getElementById('ns-val');
+const togJac    = document.getElementById('tog-jac');
+const togManip  = document.getElementById('tog-manip');
+const togTrail  = document.getElementById('tog-trail');
+const resetBtn  = document.getElementById('reset-btn');
+const linkSlidersDiv = document.getElementById('link-sliders');
+
+// ─── Link Length Sliders ─────────────────────────────────────────
+let defaultLinkLen = 0; // stored so sliders know the default
+
+function buildLinkSliders() {
+  linkSlidersDiv.innerHTML = '';
+  const minL = 10;
+  const maxL = Math.round(defaultLinkLen * 3);
+  for (let i = 0; i < N; i++) {
+    const row = document.createElement('div');
+    row.className = 'link-slider-row';
+
+    const label = document.createElement('span');
+    label.className = 'link-label';
+    label.textContent = `L${i + 1}`;
+
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.min = minL;
+    slider.max = maxL;
+    slider.value = Math.round(linkLen[i]);
+    slider.step = 1;
+
+    const val = document.createElement('span');
+    val.className = 'link-val';
+    val.textContent = Math.round(linkLen[i]);
+
+    slider.addEventListener('input', () => {
+      linkLen[i] = parseInt(slider.value);
+      val.textContent = slider.value;
+    });
+
+    row.appendChild(label);
+    row.appendChild(slider);
+    row.appendChild(val);
+    linkSlidersDiv.appendChild(row);
+  }
+}
+
+// ─── Arm Initialization ──────────────────────────────────────────
+function initArm(n) {
+  N = n;
+  const totalReach = Math.min(wrap.clientWidth, wrap.clientHeight) * 0.42;
+  const len = totalReach / N;
+  defaultLinkLen = len;
+  linkLen = Array(N).fill(len);
+  // spread-out default pose: small positive angle per joint
+  angles = Array.from({length: N}, (_, i) => (Math.PI * 0.6) / N * (i % 2 === 0 ? 1 : -1));
+  baseX = wrap.clientWidth * 0.18;
+  baseY = wrap.clientHeight * 0.5;
+  trail = [];
+  buildLinkSliders();
+}
+
+njSlider.addEventListener('input', () => {
+  njVal.textContent = njSlider.value;
+  initArm(parseInt(njSlider.value));
+});
+
+nsSlider.addEventListener('input', () => {
+  nsVal.textContent = (nsSlider.value / 100).toFixed(2);
+});
+
+resetBtn.addEventListener('click', () => {
+  initArm(N);
+  nsSlider.value = 0;
+  nsVal.textContent = '0.00';
+});
+
+// ─── Forward Kinematics ──────────────────────────────────────────
+function fk(angs) {
+  // Returns array of joint positions [{x,y}], length N+1 (base + each joint)
+  const pts = [{x: baseX, y: baseY}];
+  let cumAngle = 0;
+  for (let i = 0; i < N; i++) {
+    cumAngle += angs[i];
+    const prev = pts[i];
+    pts.push({
+      x: prev.x + linkLen[i] * Math.cos(cumAngle),
+      y: prev.y + linkLen[i] * Math.sin(cumAngle)
+    });
+  }
+  return pts;
+}
+
+// ─── Jacobian (2 x N) ───────────────────────────────────────────
+function jacobian(angs) {
+  const J = [new Float64Array(N), new Float64Array(N)];
+  let cumAngle = 0;
+  // For column i, we need the partial derivative of end effector position
+  // w.r.t. angle i. This involves all links from i to N-1.
+  for (let i = 0; i < N; i++) {
+    cumAngle += angs[i];
+    // effect of joint i on end effector = sum over links j >= i
+    let dx = 0, dy = 0;
+    let ca = cumAngle;
+    for (let j = i; j < N; j++) {
+      if (j > i) ca += angs[j];
+      dx += -linkLen[j] * Math.sin(ca);
+      dy +=  linkLen[j] * Math.cos(ca);
+    }
+    J[0][i] = dx;
+    J[1][i] = dy;
+  }
+  return J;
+}
+
+// Faster Jacobian — compute cumulative angles first, then partial sums from the end
+function jacobianFast(angs) {
+  const J0 = new Float64Array(N);
+  const J1 = new Float64Array(N);
+  // Precompute cumulative angles
+  const cumAngles = new Float64Array(N);
+  cumAngles[0] = angs[0];
+  for (let i = 1; i < N; i++) cumAngles[i] = cumAngles[i - 1] + angs[i];
+
+  // Suffix sums of -L*sin(cumAngle) and L*cos(cumAngle)
+  let sx = 0, sy = 0;
+  for (let i = N - 1; i >= 0; i--) {
+    sx += -linkLen[i] * Math.sin(cumAngles[i]);
+    sy +=  linkLen[i] * Math.cos(cumAngles[i]);
+    J0[i] = sx;
+    J1[i] = sy;
+  }
+  return [J0, J1];
+}
+
+// ─── 2x2 Matrix Inversion (analytical) ──────────────────────────
+function inv2x2(a, b, c, d) {
+  const det = a * d - b * c;
+  const inv = 1 / det;
+  return [d * inv, -b * inv, -c * inv, a * inv];
+}
+
+// ─── Damped Pseudoinverse ────────────────────────────────────────
+// J_pinv = Jt * (J * Jt + lambda^2 * I)^{-1}
+// J is 2xN, result is Nx2
+function dampedPinv(J, lambda) {
+  const [J0, J1] = J;
+  const lam2 = lambda * lambda;
+  // JJt is 2x2
+  let a = lam2, b = 0, c = 0, d = lam2;
+  for (let i = 0; i < N; i++) {
+    a += J0[i] * J0[i];
+    b += J0[i] * J1[i];
+    d += J1[i] * J1[i];
+  }
+  c = b;
+  const [ia, ib, ic, id] = inv2x2(a, b, c, d);
+  // Jpinv (Nx2) = Jt (Nx2) * inv (2x2)
+  const Jp = [];
+  for (let i = 0; i < N; i++) {
+    Jp.push([
+      J0[i] * ia + J1[i] * ic,
+      J0[i] * ib + J1[i] * id
+    ]);
+  }
+  return Jp;
+}
+
+// ─── Null Space Projector ────────────────────────────────────────
+// N_proj = I - Jpinv * J   (NxN)
+// Then dq = N_proj * z
+// We don't form the full NxN matrix; we compute N_proj * z directly.
+function nullSpaceProject(Jpinv, J, z) {
+  // Jpinv is Nx2, J is 2xN, z is N-vector
+  // (Jpinv * J) * z = Jpinv * (J * z)
+  const [J0, J1] = J;
+  // J * z (2x1)
+  let jz0 = 0, jz1 = 0;
+  for (let i = 0; i < N; i++) {
+    jz0 += J0[i] * z[i];
+    jz1 += J1[i] * z[i];
+  }
+  // Jpinv * jz (Nx1)
+  const result = new Float64Array(N);
+  for (let i = 0; i < N; i++) {
+    result[i] = z[i] - (Jpinv[i][0] * jz0 + Jpinv[i][1] * jz1);
+  }
+  return result;
+}
+
+// ─── IK Step ─────────────────────────────────────────────────────
+const LAMBDA = 0.5;
+const MAX_DQ = 0.1; // rad per frame
+
+function ikStep(tx, ty) {
+  const pts = fk(angles);
+  const ee = pts[N];
+  const ex = tx - ee.x;
+  const ey = ty - ee.y;
+
+  const J = jacobianFast(angles);
+  const Jp = dampedPinv(J, LAMBDA);
+
+  const dq = new Float64Array(N);
+  for (let i = 0; i < N; i++) {
+    dq[i] = Jp[i][0] * ex + Jp[i][1] * ey;
+  }
+
+  // Clamp
+  for (let i = 0; i < N; i++) {
+    if (dq[i] > MAX_DQ) dq[i] = MAX_DQ;
+    if (dq[i] < -MAX_DQ) dq[i] = -MAX_DQ;
+  }
+
+  for (let i = 0; i < N; i++) angles[i] += dq[i];
+}
+
+// ─── Null Space Step ─────────────────────────────────────────────
+function nullSpaceStep(alpha) {
+  if (Math.abs(alpha) < 0.001) return;
+
+  const J = jacobianFast(angles);
+  const Jp = dampedPinv(J, LAMBDA);
+
+  // Secondary objective: bias toward zero configuration
+  const z = new Float64Array(N);
+  for (let i = 0; i < N; i++) {
+    z[i] = -alpha * angles[i] * 0.05;
+  }
+
+  const dq = nullSpaceProject(Jp, J, z);
+
+  // Clamp
+  for (let i = 0; i < N; i++) {
+    if (dq[i] > MAX_DQ) dq[i] = MAX_DQ;
+    if (dq[i] < -MAX_DQ) dq[i] = -MAX_DQ;
+  }
+
+  for (let i = 0; i < N; i++) angles[i] += dq[i];
+}
+
+// ─── SVD of 2xN Jacobian (for manipulability ellipse) ───────────
+// We need singular values & vectors of J (2xN).
+// JJt is 2x2; its eigenvalues are sigma_i^2.
+function svd2xN(J) {
+  const [J0, J1] = J;
+  let a = 0, b = 0, d = 0;
+  for (let i = 0; i < N; i++) {
+    a += J0[i] * J0[i];
+    b += J0[i] * J1[i];
+    d += J1[i] * J1[i];
+  }
+  // eigenvalues of [[a,b],[b,d]]
+  const tr = a + d;
+  const det = a * d - b * b;
+  const disc = Math.sqrt(Math.max(0, tr * tr - 4 * det));
+  const lam1 = (tr + disc) / 2;
+  const lam2 = (tr - disc) / 2;
+  const s1 = Math.sqrt(Math.max(0, lam1));
+  const s2 = Math.sqrt(Math.max(0, lam2));
+
+  // eigenvector for lam1
+  let vx, vy, len;
+  if (Math.abs(b) > 1e-10) {
+    vx = lam1 - d;
+    vy = b;
+  } else {
+    vx = a >= d ? 1 : 0;
+    vy = a >= d ? 0 : 1;
+  }
+  len = Math.sqrt(vx * vx + vy * vy);
+  if (len > 0) { vx /= len; vy /= len; }
+
+  // second eigenvector is perpendicular
+  return { s1, s2, v1x: vx, v1y: vy, v2x: -vy, v2y: vx };
+}
+
+// ─── Mouse Handling ──────────────────────────────────────────────
+function canvasCoords(e) {
+  const rect = canvas.getBoundingClientRect();
+  return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+}
+
+canvas.addEventListener('mousedown', e => {
+  dragging = true;
+  const p = canvasCoords(e);
+  targetX = p.x;
+  targetY = p.y;
+});
+
+canvas.addEventListener('mousemove', e => {
+  if (!dragging) return;
+  const p = canvasCoords(e);
+  targetX = p.x;
+  targetY = p.y;
+});
+
+canvas.addEventListener('mouseup', () => { dragging = false; });
+canvas.addEventListener('mouseleave', () => { dragging = false; });
+
+// Touch support
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  dragging = true;
+  const t = e.touches[0];
+  const p = canvasCoords(t);
+  targetX = p.x;
+  targetY = p.y;
+}, {passive: false});
+
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (!dragging) return;
+  const t = e.touches[0];
+  const p = canvasCoords(t);
+  targetX = p.x;
+  targetY = p.y;
+}, {passive: false});
+
+canvas.addEventListener('touchend', () => { dragging = false; });
+
+// ─── Color Palette ───────────────────────────────────────────────
+function linkColor(i, n) {
+  const hue = (i / n) * 300 + 10; // warm to cool gradient
+  return `hsl(${hue}, 85%, 60%)`;
+}
+
+// ─── Drawing ─────────────────────────────────────────────────────
+function drawGrid(w, h) {
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  ctx.lineWidth = 1;
+  const step = 40;
+  for (let x = step; x < w; x += step) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+  }
+  for (let y = step; y < h; y += step) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+}
+
+function drawBase(x, y) {
+  const s = 12;
+  ctx.fillStyle = '#888';
+  ctx.beginPath();
+  ctx.moveTo(x, y - s);
+  ctx.lineTo(x - s, y + s);
+  ctx.lineTo(x + s, y + s);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawArm(pts) {
+  // Links
+  for (let i = 0; i < N; i++) {
+    ctx.strokeStyle = linkColor(i, N);
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(pts[i].x, pts[i].y);
+    ctx.lineTo(pts[i + 1].x, pts[i + 1].y);
+    ctx.stroke();
+  }
+
+  // Joints
+  for (let i = 0; i <= N; i++) {
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(pts[i].x, pts[i].y, i === N ? 0 : 8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // End effector with glow
+  const ee = pts[N];
+  ctx.save();
+  ctx.shadowColor = '#e94560';
+  ctx.shadowBlur = 20;
+  ctx.fillStyle = '#e94560';
+  ctx.beginPath();
+  ctx.arc(ee.x, ee.y, 12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(ee.x, ee.y, 5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawTrail() {
+  for (let i = 0; i < trail.length; i++) {
+    const t = trail[i];
+    const alpha = 1 - t.age / TRAIL_MAX;
+    ctx.fillStyle = `rgba(233, 69, 96, ${alpha * 0.6})`;
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, 2.5 * alpha + 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawManipulability(pts, J) {
+  const ee = pts[N];
+  const svd = svd2xN(J);
+  const scale = 1.5; // visual scale
+  const s1 = svd.s1 * scale;
+  const s2 = svd.s2 * scale;
+
+  ctx.save();
+  ctx.translate(ee.x, ee.y);
+  // Rotate to align with eigenvectors
+  const angle = Math.atan2(svd.v1y, svd.v1x);
+  ctx.rotate(angle);
+
+  ctx.strokeStyle = 'rgba(0, 200, 255, 0.5)';
+  ctx.fillStyle = 'rgba(0, 200, 255, 0.08)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, Math.max(s1, 1), Math.max(s2, 1), 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  // Manipulability index
+  const w = svd.s1 * svd.s2;
+  ctx.fillStyle = 'rgba(0, 200, 255, 0.8)';
+  ctx.font = '12px monospace';
+  ctx.fillText(`w = ${w.toFixed(1)}`, ee.x + 18, ee.y - 18);
+}
+
+function drawJacobian(J) {
+  const [J0, J1] = J;
+  const px = 14, py = wrap.clientHeight - 20 - N * 18;
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  const boxW = N * 70 + 40;
+  const boxH = N * 18 + 50;
+  ctx.fillRect(px - 8, py - 24, boxW, boxH);
+
+  ctx.fillStyle = '#0cf';
+  ctx.font = 'bold 13px monospace';
+  ctx.fillText('Jacobian (2×' + N + ')', px, py - 8);
+
+  ctx.font = '12px monospace';
+  ctx.fillStyle = '#aed';
+  for (let i = 0; i < N; i++) {
+    ctx.fillText(J0[i].toFixed(1).padStart(6), px + i * 70, py + 14);
+    ctx.fillText(J1[i].toFixed(1).padStart(6), px + i * 70, py + 32);
+  }
+
+  // Row labels
+  ctx.fillStyle = '#888';
+  ctx.fillText('dx:', px - 2, py + 14 - 16);
+  ctx.fillText('dy:', px - 2, py + 32 - 16);
+}
+
+function drawTarget(tx, ty) {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+  ctx.lineWidth = 1;
+  const s = 10;
+  ctx.beginPath();
+  ctx.moveTo(tx - s, ty); ctx.lineTo(tx + s, ty);
+  ctx.moveTo(tx, ty - s); ctx.lineTo(tx, ty + s);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// ─── Main Loop ───────────────────────────────────────────────────
+function frame() {
+  const w = wrap.clientWidth;
+  const h = wrap.clientHeight;
+
+  // Update base position on resize
+  baseX = w * 0.18;
+  baseY = h * 0.5;
+
+  // Physics
+  if (dragging) {
+    // Run multiple IK iterations for faster convergence
+    for (let k = 0; k < 5; k++) ikStep(targetX, targetY);
+  }
+
+  const nsAlpha = nsSlider.value / 100;
+  nullSpaceStep(nsAlpha);
+
+  // FK for drawing
+  const pts = fk(angles);
+  const ee = pts[N];
+
+  // Trail
+  if (togTrail.checked) {
+    trail.push({x: ee.x, y: ee.y, age: 0});
+    for (let i = 0; i < trail.length; i++) trail[i].age++;
+    while (trail.length > TRAIL_MAX) trail.shift();
+  }
+
+  // ── Draw ──
+  ctx.clearRect(0, 0, w, h);
+  drawGrid(w, h);
+
+  if (togTrail.checked) drawTrail();
+  if (dragging) drawTarget(targetX, targetY);
+
+  drawBase(baseX, baseY);
+  drawArm(pts);
+
+  const J = jacobianFast(angles);
+  if (togManip.checked) drawManipulability(pts, J);
+  if (togJac.checked)   drawJacobian(J);
+
+  requestAnimationFrame(frame);
+}
+
+// ─── Init ────────────────────────────────────────────────────────
+initArm(7);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
